@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="menu-screen">
+  <div class="menu-header">
+    <div class="header-row">
+      <div>
+        <div class="greeting" id="greeting">Welcome</div>
+        <div class="user-badge" id="userBadge">—</div>
+      </div>
+      <button class="logout-btn" onclick="logout()">Log out</button>
+    </div>
+    <div class="date-badge" id="dateBadge"></div>
+  </div>
+
+  <div class="menu-grid">
+    <a href="/page/add-injection" class="menu-card card-green">
+      <div class="card-icon">💉</div>
+      <div class="card-title">Add Injection</div>
+      <div class="card-sub">Register a sow injection</div>
+    </a>
+    <a href="/page/add-plan" class="menu-card card-blue">
+      <div class="card-icon">📋</div>
+      <div class="card-title">Add to Plan</div>
+      <div class="card-sub">Schedule injection course</div>
+    </a>
+    <a href="/page/today" class="menu-card card-orange">
+      <div class="card-icon">📅</div>
+      <div class="card-title">Today's Injections</div>
+      <div class="card-sub">View today's schedule</div>
+      <div class="card-badge" id="todayCount" style="display:none;"></div>
+    </a>
+    <a href="/page/add-observation" class="menu-card card-purple">
+      <div class="card-icon">👁</div>
+      <div class="card-title">Add Observation</div>
+      <div class="card-sub">Add sow to observation</div>
+    </a>
+    <a href="/page/observations" class="menu-card card-teal">
+      <div class="card-icon">📊</div>
+      <div class="card-title">Observations</div>
+      <div class="card-badge" id="obsCount" style="display:none;"></div>
+      <div class="card-sub">Observation list</div>
+    </a>
+    <a href="/page/check-sl" class="menu-card card-red">
+      <div class="card-icon">⚠️</div>
+      <div class="card-title">Check SL</div>
+      <div class="card-sub">Withdrawal period check</div>
+    </a>
+  </div>
+
+  <!-- Administration — full width -->
+  <div style="padding: 0 20px 24px;">
+    <a href="/page/administration" class="menu-card card-admin" style="display:block;">
+      <div style="display:flex;align-items:center;gap:14px;">
+        <div style="font-size:28px;">⚙️</div>
+        <div>
+          <div class="card-title">Administration</div>
+          <div class="card-sub">Injection log · Observations · Medicines</div>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <div class="offline-banner" id="offlineBanner" style="display:none;">
+    📡 Offline mode — data saved locally
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.card-admin {
+  background: var(--surface); border: 1.5px solid #3a3a2a;
+  border-radius: var(--radius); padding: 16px 20px;
+  color: #d4c84a; transition: transform .15s, box-shadow .15s;
+}
+.card-admin:active { transform: scale(.98); }
+.card-admin .card-title { color: var(--text); }
+.card-admin .card-sub   { color: var(--text3); }
+</style>
+<script>
+function logout() {
+  localStorage.removeItem('current_user');
+  fetch('/api/logout', {method:'POST'}).catch(()=>{});
+  window.location.href = '/';
+}
+function init() {
+  const user = JSON.parse(localStorage.getItem('current_user') || 'null');
+  if (!user) { window.location.href = '/'; return; }
+  document.getElementById('userBadge').textContent = user.name;
+  const h = new Date().getHours();
+  document.getElementById('greeting').textContent =
+    (h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,');
+  document.getElementById('dateBadge').textContent = new Date().toLocaleDateString('en-GB',
+    {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+  fetch('/api/observation-courses/today').then(r2=>r2.json()).then(obs => {
+    const obsPending = obs.filter(x => !x.done).length;
+    const obsB = document.getElementById('obsCount');
+    if (obsPending>0) { obsB.textContent=obsPending; obsB.style.display='flex'; }
+  }).catch(()=>{});
+  fetch('/api/injections/today').then(r=>r.json()).then(data => {
+    const undone = data.filter(x => !x.done && !x.skipped).length;
+    const badge = document.getElementById('todayCount');
+    if (undone > 0) { badge.textContent = undone; badge.style.display = 'flex'; }
+  }).catch(()=>{});
+  window.addEventListener('offline', () => document.getElementById('offlineBanner').style.display='block');
+  window.addEventListener('online',  () => document.getElementById('offlineBanner').style.display='none');
+  if (!navigator.onLine) document.getElementById('offlineBanner').style.display='block';
+}
+init();
+</script>
+{% endblock %}

@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <a href="/menu" class="back-btn">←</a>
+    <span class="page-title">💉 Add Injection</span>
+  </div>
+
+  <div class="form-body">
+    <div>
+      <div class="field-label">Sow Number</div>
+      <input id="sowNum" type="number" placeholder="1042" inputmode="numeric" min="1"/>
+    </div>
+
+    <div>
+      <div class="field-label">Box</div>
+      <input id="boxNum" type="number" placeholder="12" inputmode="numeric" min="1"/>
+    </div>
+
+    <div>
+      <div class="field-label">Weight (kg)</div>
+      <div class="weight-grid">
+        <button class="weight-opt" data-val="50"  onclick="selectWeight(this)">50</button>
+        <button class="weight-opt" data-val="75"  onclick="selectWeight(this)">75</button>
+        <button class="weight-opt" data-val="100" onclick="selectWeight(this)">100</button>
+        <button class="weight-opt" data-val="125" onclick="selectWeight(this)">125</button>
+        <button class="weight-opt" data-val="150" onclick="selectWeight(this)">150</button>
+        <button class="weight-opt" data-val="175" onclick="selectWeight(this)">175</button>
+        <button class="weight-opt" data-val="200" onclick="selectWeight(this)">200</button>
+        <button class="weight-opt" data-val="225" onclick="selectWeight(this)">225</button>
+        <button class="weight-opt" data-val="250" onclick="selectWeight(this)">250</button>
+        <button class="weight-opt" data-val="275" onclick="selectWeight(this)">275</button>
+        <button class="weight-opt" data-val="300" onclick="selectWeight(this)">300</button>
+      </div>
+      <div class="selected-weight" id="selectedWeight">— not selected —</div>
+    </div>
+
+    <div>
+      <div class="field-label">Medicine</div>
+      <select id="medicineSelect" onchange="onMedChange()">
+        <option value="">— Select medicine —</option>
+      </select>
+    </div>
+
+    <div id="medInfo" class="info-box" style="display:none;">
+      <div>🔬 <b id="infodiag"></b></div>
+      <div style="margin-top:4px">📏 Dose: <b id="infodose"></b> ml/kg</div>
+      <div style="margin-top:4px">📅 Course: <b id="infocourse"></b></div>
+      <div style="margin-top:4px">⚠️ Withdrawal: <b id="infosl"></b> days</div>
+    </div>
+
+    <div>
+      <div class="field-label">Dose (ml) — auto calculated</div>
+      <input id="doseMl" type="number" placeholder="0.0" inputmode="decimal" step="0.1"/>
+    </div>
+
+    <div>
+      <div class="field-label">Date</div>
+      <input id="injDate" type="date"/>
+    </div>
+
+    <div>
+      <div class="field-label">Day of course / Total days</div>
+      <div style="display:flex;gap:10px;">
+        <input id="dayNumber" type="number" placeholder="1" inputmode="numeric" min="1" style="width:50%"/>
+        <input id="planDays"  type="number" placeholder="1" inputmode="numeric" min="1" style="width:50%"/>
+      </div>
+    </div>
+
+    <button class="btn-primary" onclick="submitInjection()">💾 Save</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.weight-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.weight-opt {
+  padding: 10px 4px;
+  border-radius: 10px;
+  font-size: .95rem;
+  font-weight: 700;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text3);
+  transition: all .15s;
+}
+.weight-opt:active  { transform: scale(.93); }
+.weight-opt.active  {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(76,175,80,.35);
+}
+.selected-weight {
+  font-size: .85rem;
+  color: var(--text3);
+  text-align: center;
+  padding: 4px 0 2px;
+}
+</style>
+<script>
+let medicines   = [];
+let currentUser = null;
+let chosenWeight = null;
+
+async function init() {
+  currentUser = requireAuth();
+  if (!currentUser) return;
+  document.getElementById('injDate').value = new Date().toISOString().split('T')[0];
+
+  medicines = await getMedicines();
+  const sel = document.getElementById('medicineSelect');
+  medicines.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.id; o.textContent = m.name;
+    o.dataset.dose   = m.dose_ml_kg;
+    o.dataset.diag   = m.diagnose;
+    o.dataset.course = m.treatment_period;
+    o.dataset.sl     = m.days_to_sl;
+    sel.appendChild(o);
+  });
+}
+
+function selectWeight(btn) {
+  document.querySelectorAll('.weight-opt').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  chosenWeight = parseFloat(btn.dataset.val);
+  document.getElementById('selectedWeight').textContent = `Selected: ${chosenWeight} kg`;
+  calcDose();
+}
+
+function onMedChange() {
+  const sel = document.getElementById('medicineSelect');
+  const opt = sel.options[sel.selectedIndex];
+  const info = document.getElementById('medInfo');
+  if (!opt.value) { info.style.display = 'none'; return; }
+  document.getElementById('infodiag').textContent   = opt.dataset.diag;
+  document.getElementById('infodose').textContent   = opt.dataset.dose;
+  document.getElementById('infocourse').textContent = opt.dataset.course;
+  document.getElementById('infosl').textContent     = opt.dataset.sl;
+  info.style.display = 'block';
+  calcDose();
+}
+
+function calcDose() {
+  const opt = document.getElementById('medicineSelect').options[
+    document.getElementById('medicineSelect').selectedIndex];
+  const d = parseFloat(opt?.dataset?.dose) || 0;
+  if (chosenWeight && d > 0)
+    document.getElementById('doseMl').value = (chosenWeight * d).toFixed(1);
+}
+
+async function submitInjection() {
+  const sowNum = document.getElementById('sowNum').value.trim();
+  const boxNum = document.getElementById('boxNum').value.trim();
+  const medId  = document.getElementById('medicineSelect').value;
+  const doseMl = parseFloat(document.getElementById('doseMl').value);
+  const date   = document.getElementById('injDate').value;
+  const dayNum = parseInt(document.getElementById('dayNumber').value) || 1;
+  const planD  = parseInt(document.getElementById('planDays').value)  || 1;
+
+  if (!sowNum)       { showToast('⚠️ Enter sow number'); return; }
+  if (!boxNum)       { showToast('⚠️ Enter box number'); return; }
+  if (!chosenWeight) { showToast('⚠️ Select weight'); return; }
+  if (!medId)        { showToast('⚠️ Select medicine'); return; }
+
+  const payload = {
+    sow_num: sowNum, box_num: boxNum,
+    medicine_id: parseInt(medId),
+    weight: chosenWeight, dose_ml: doseMl, date,
+    day_number: dayNum, plan_days: planD,
+    user_id: currentUser.id, done: true
+  };
+
+  try {
+    const data = await apiFetch('/api/injections', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (data.ok) {
+      showToast('✅ Injection saved!');
+      setTimeout(() => window.location.href = '/menu', 1200);
+    }
+  } catch(e) { showToast('❌ Error: ' + e.message); }
+}
+
+init();
+</script>
+{% endblock %}

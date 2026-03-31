@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <a href="/menu" class="back-btn">←</a>
+    <span class="page-title">⚠️ Check SL</span>
+  </div>
+
+  <div style="padding:12px 20px 0;">
+    <div class="info-box" style="border-color:rgba(239,83,80,.3);background:rgba(239,83,80,.08);">
+      ⚠️ Sows listed below <b style="color:var(--red)">CANNOT</b> be sent to slaughter — withdrawal period has not expired yet.
+    </div>
+  </div>
+
+  <div class="list-body" id="listBody">
+    <div class="empty-state"><div class="empty-icon">⏳</div>Loading...</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function load() {
+  requireAuth();
+  try {
+    const data = await apiFetch('/api/injections/sl');
+    const body = document.getElementById('listBody');
+
+    if (!data.length) {
+      body.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div>No restrictions — all sows can be slaughtered</div>';
+      return;
+    }
+
+    const bySOw = {};
+    data.forEach(r => {
+      if (!bySOw[r.sow_num] || r.days_remaining > bySOw[r.sow_num].days_remaining)
+        bySOw[r.sow_num] = r;
+    });
+
+    const rows = Object.values(bySOw).sort((a,b) => b.days_remaining - a.days_remaining);
+
+    body.innerHTML = rows.map(r => `
+      <div class="record-card sl-card">
+        <div class="record-top">
+          <span class="record-sow">🐷 #${r.sow_num}</span>
+          <span class="sl-days">⛔ ${r.days_remaining} days left</span>
+        </div>
+        <div class="record-med">💊 ${r.medicine_name}</div>
+        <div class="record-details">
+          📅 Injected: ${formatDate(r.date)} &nbsp;·&nbsp; Withdrawal: ${r.days_to_sl} days
+        </div>
+        <div class="sl-safe">✅ Safe to slaughter after: <b style="color:var(--green-l)">${formatDate(r.safe_date)}</b></div>
+        <div class="record-user">👤 ${r.user_name}</div>
+      </div>
+    `).join('');
+  } catch(e) {
+    document.getElementById('listBody').innerHTML =
+      '<div class="empty-state"><div class="empty-icon">📡</div>No connection</div>';
+  }
+}
+
+load();
+</script>
+{% endblock %}

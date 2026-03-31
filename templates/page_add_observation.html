@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <a href="/menu" class="back-btn">←</a>
+    <span class="page-title">👁 Add Sow to Observation</span>
+  </div>
+
+  <div class="form-body">
+
+    <div>
+      <div class="field-label">Sow Number</div>
+      <input id="sowNum" type="number" placeholder="1042" inputmode="numeric" min="1"/>
+    </div>
+
+    <div>
+      <div class="field-label">Box / Pen</div>
+      <input id="boxNum" type="number" placeholder="12" inputmode="numeric" min="1"/>
+    </div>
+
+    <div>
+      <div class="field-label">Reason for observation</div>
+      <textarea id="reason" rows="2" placeholder="e.g. Limping, poor appetite, after treatment..."></textarea>
+    </div>
+
+    <div>
+      <div class="field-label">Start date (Day 1 of 7)</div>
+      <input id="startDate" type="date"/>
+    </div>
+
+    <!-- 7-day preview -->
+    <div class="info-box" id="schedulePreview">
+      <div style="font-weight:700;color:var(--green-l);margin-bottom:8px;">📅 7-day observation schedule</div>
+      <div id="previewDays"></div>
+    </div>
+
+    <button class="btn-primary" onclick="submitObs()">💾 Start Observation (7 days)</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+textarea { resize: vertical; min-height: 60px; }
+.day-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.05);
+  font-size: .85rem;
+}
+.day-row:last-child { border-bottom: none; }
+.day-num  { color: var(--green); font-weight: 700; min-width: 44px; }
+.day-date { color: var(--text2); }
+.day-today { background: rgba(76,175,80,.1); border-radius: 6px; padding: 2px 6px; }
+</style>
+<script>
+let currentUser = null;
+
+function buildPreview() {
+  const startStr = document.getElementById('startDate').value;
+  if (!startStr) return;
+  const start = new Date(startStr);
+  const today = new Date(); today.setHours(0,0,0,0);
+  const html = Array.from({length: 7}, (_, i) => {
+    const d = new Date(start); d.setDate(d.getDate() + i);
+    const isToday = d.getTime() === today.getTime();
+    const dStr = d.toLocaleDateString('en-GB', {weekday:'short', day:'2-digit', month:'short'});
+    return `<div class="day-row">
+      <span class="day-num">Day ${i+1}</span>
+      <span class="day-date ${isToday ? 'day-today' : ''}">${dStr}${isToday ? ' ← today' : ''}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('previewDays').innerHTML = html;
+}
+
+function init() {
+  currentUser = requireAuth();
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('startDate').value = today;
+  buildPreview();
+  document.getElementById('startDate').addEventListener('input', buildPreview);
+}
+
+async function submitObs() {
+  const sowNum    = document.getElementById('sowNum').value.trim();
+  const boxNum    = document.getElementById('boxNum').value.trim();
+  const reason    = document.getElementById('reason').value.trim();
+  const startDate = document.getElementById('startDate').value;
+
+  if (!sowNum) { showToast('⚠️ Enter sow number'); return; }
+
+  const btn = document.querySelector('.btn-primary');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  try {
+    const data = await apiFetch('/api/observation-courses', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        sow_num: sowNum, box_num: boxNum,
+        reason, start_date: startDate,
+        user_id: currentUser.id
+      })
+    });
+    if (data.ok) {
+      showToast('✅ 7-day observation started!');
+      setTimeout(() => window.location.href = '/menu', 1200);
+    }
+  } catch(e) {
+    showToast('❌ Error: ' + e.message);
+    btn.disabled = false;
+    btn.textContent = '💾 Start Observation (7 days)';
+  }
+}
+
+init();
+</script>
+{% endblock %}
