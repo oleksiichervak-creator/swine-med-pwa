@@ -78,10 +78,10 @@ class ObservationLog(db.Model):
 def seed_data():
     if User.query.count() == 0:
         db.session.add_all([
-            User(name='Ivan',   password='1111'),
-            User(name='Maria',  password='2222'),
-            User(name='Sergey', password='3333'),
-            User(name='Olga',   password='4444'),
+            User(name='Oleksii',   password='1111'),
+            User(name='Serhii',  password='2222'),
+            User(name='Juan', password='3333'),
+            User(name='Hieu',   password='4444'),
         ])
     if Medicine.query.count() == 0:
         db.session.add_all([
