@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="login-screen">
+  <div class="login-header">
+    <div class="pig-icon">🐷</div>
+    <h1>Polte-Lobe-DragteMed</h1>
+    <p class="subtitle">Swine Farm Medicine Control</p>
+  </div>
+
+  <div class="user-grid" id="userGrid">
+    <!-- populated by JS -->
+  </div>
+
+  <div class="pin-modal" id="pinModal" style="display:none;">
+    <div class="pin-card">
+      <div class="pin-user-name" id="pinUserName"></div>
+      <p class="pin-label">Enter PIN code</p>
+      <div class="pin-dots" id="pinDots">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="pin-pad">
+        <button class="pin-btn" data-val="1">1</button>
+        <button class="pin-btn" data-val="2">2</button>
+        <button class="pin-btn" data-val="3">3</button>
+        <button class="pin-btn" data-val="4">4</button>
+        <button class="pin-btn" data-val="5">5</button>
+        <button class="pin-btn" data-val="6">6</button>
+        <button class="pin-btn" data-val="7">7</button>
+        <button class="pin-btn" data-val="8">8</button>
+        <button class="pin-btn" data-val="9">9</button>
+        <button class="pin-btn pin-clear" data-val="clear">✕</button>
+        <button class="pin-btn" data-val="0">0</button>
+        <button class="pin-btn pin-back" data-val="back">⌫</button>
+      </div>
+      <div class="pin-error" id="pinError"></div>
+      <button class="btn-cancel" onclick="closePin()">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedUserId = null;
+let pinValue = '';
+
+async function loadUsers() {
+  let users = [];
+  try {
+    const r = await fetch('/api/users');
+    users = await r.json();
+    localStorage.setItem('users_cache', JSON.stringify(users));
+  } catch {
+    const cached = localStorage.getItem('users_cache');
+    if (cached) users = JSON.parse(cached);
+  }
+
+  const grid = document.getElementById('userGrid');
+  const avatars = ['👨‍🌾','👨‍⚕️','👨‍🔧','👨‍💼'];
+  grid.innerHTML = users.map((u, i) => `
+    <div class="user-card" onclick="selectUser(${u.id}, '${u.name}')">
+      <div class="user-avatar">${avatars[i] || '👨'}</div>
+      <div class="user-name">${u.name}</div>
+    </div>
+  `).join('');
+}
+
+function selectUser(id, name) {
+  selectedUserId = id;
+  pinValue = '';
+  updateDots();
+  document.getElementById('pinUserName').textContent = name;
+  document.getElementById('pinError').textContent = '';
+  document.getElementById('pinModal').style.display = 'flex';
+}
+
+function closePin() {
+  document.getElementById('pinModal').style.display = 'none';
+  selectedUserId = null;
+  pinValue = '';
+}
+
+function updateDots() {
+  const dots = document.querySelectorAll('#pinDots span');
+  dots.forEach((d, i) => {
+    d.className = i < pinValue.length ? 'filled' : '';
+  });
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.pin-btn');
+  if (!btn) return;
+  const val = btn.dataset.val;
+  if (val === 'clear') { pinValue = ''; }
+  else if (val === 'back') { pinValue = pinValue.slice(0, -1); }
+  else if (pinValue.length < 4) { pinValue += val; }
+  updateDots();
+  if (pinValue.length === 4) submitPin();
+});
+
+async function submitPin() {
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({user_id: selectedUserId, password: pinValue})
+    });
+    const data = await r.json();
+    if (data.ok) {
+      localStorage.setItem('current_user', JSON.stringify(data.user));
+      window.location.href = '/menu';
+    } else {
+      document.getElementById('pinError').textContent = 'Wrong PIN, try again';
+      pinValue = '';
+      updateDots();
+    }
+  } catch {
+    const cached = JSON.parse(localStorage.getItem('users_cache') || '[]');
+    const u = cached.find(x => x.id === selectedUserId);
+    if (u) {
+      localStorage.setItem('current_user', JSON.stringify(u));
+      window.location.href = '/menu';
+    } else {
+      document.getElementById('pinError').textContent = 'No connection, try later';
+    }
+    pinValue = ''; updateDots();
+  }
+}
+
+loadUsers();
+</script>
+{% endblock %}

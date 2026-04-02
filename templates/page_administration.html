@@ -1,0 +1,551 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <a href="/menu" class="back-btn">←</a>
+    <span class="page-title">⚙️ Administration</span>
+  </div>
+
+  <!-- Tab bar -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('injections')">💉 Injections</button>
+    <button class="tab-btn"        onclick="switchTab('observations')">👁 Observations</button>
+    <button class="tab-btn"        onclick="switchTab('medicines')">💊 Medicines</button>
+  </div>
+
+  <!-- ── INJECTIONS TAB ── -->
+  <div id="tab-injections" class="tab-content">
+    <div class="toolbar">
+      <input class="search-input" id="injSearch" placeholder="🔍 Search sow, medicine..." oninput="renderInjections()"/>
+      <div class="filter-row">
+        <select id="injWeek" onchange="renderInjections()">
+          <option value="">All weeks</option>
+        </select>
+        <select id="injStatus" onchange="renderInjections()">
+          <option value="">All status</option>
+          <option value="done">✅ Done</option>
+          <option value="pending">⏳ Pending</option>
+          <option value="skipped">⏭ Skipped</option>
+        </select>
+        <button class="xlsx-btn" onclick="exportXlsx('injections')">⬇ .xlsx</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="injTable">
+        <thead>
+          <tr>
+            <th onclick="sortTable('inj','date')"       class="sortable">Date <span id="inj-date-icon">↕</span></th>
+            <th onclick="sortTable('inj','sow_num')"    class="sortable">Sow <span id="inj-sow_num-icon">↕</span></th>
+            <th onclick="sortTable('inj','box_num')"    class="sortable">Box <span id="inj-box_num-icon">↕</span></th>
+            <th onclick="sortTable('inj','medicine_name')" class="sortable">Medicine <span id="inj-medicine_name-icon">↕</span></th>
+            <th onclick="sortTable('inj','weight')"     class="sortable">kg <span id="inj-weight-icon">↕</span></th>
+            <th onclick="sortTable('inj','dose_ml')"    class="sortable">ml <span id="inj-dose_ml-icon">↕</span></th>
+            <th>Day</th>
+            <th>Status</th>
+            <th onclick="sortTable('inj','user_name')"  class="sortable">By <span id="inj-user_name-icon">↕</span></th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="injBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── OBSERVATIONS TAB ── -->
+  <div id="tab-observations" class="tab-content" style="display:none;">
+    <div class="toolbar">
+      <input class="search-input" id="obsSearch" placeholder="🔍 Search sow, comment..." oninput="renderObservations()"/>
+      <div class="filter-row">
+        <select id="obsWeek" onchange="renderObservations()">
+          <option value="">All weeks</option>
+        </select>
+        <select id="obsCondition" onchange="renderObservations()">
+          <option value="">All conditions</option>
+          <option value="Good">😊 Good</option>
+          <option value="Fair">😐 Fair</option>
+          <option value="Poor">😟 Poor</option>
+          <option value="Critical">🚨 Critical</option>
+        </select>
+        <button class="xlsx-btn" onclick="exportXlsx('observations')">⬇ .xlsx</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="obsTable">
+        <thead>
+          <tr>
+            <th onclick="sortTable('obs','date')"      class="sortable">Date <span id="obs-date-icon">↕</span></th>
+            <th onclick="sortTable('obs','sow_num')"   class="sortable">Sow <span id="obs-sow_num-icon">↕</span></th>
+            <th onclick="sortTable('obs','box_num')"   class="sortable">Box <span id="obs-box_num-icon">↕</span></th>
+            <th onclick="sortTable('obs','condition')" class="sortable">Condition <span id="obs-condition-icon">↕</span></th>
+            <th>Comment</th>
+            <th onclick="sortTable('obs','user_name')" class="sortable">By <span id="obs-user_name-icon">↕</span></th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="obsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── MEDICINES TAB ── -->
+  <div id="tab-medicines" class="tab-content" style="display:none;">
+    <div class="toolbar">
+      <input class="search-input" id="medSearch" placeholder="🔍 Search medicine..." oninput="renderMedicines()"/>
+    </div>
+    <div class="table-wrap">
+      <table id="medTable">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Diagnosis</th>
+            <th>ml/kg</th>
+            <th>Days</th>
+            <th>SL days</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="medBody"></tbody>
+        <tfoot>
+          <tr id="newMedRow">
+            <td><input class="cell-input" id="nm_name"   placeholder="Name"/></td>
+            <td><input class="cell-input" id="nm_diag"   placeholder="Diagnosis"/></td>
+            <td><input class="cell-input" id="nm_dose"   placeholder="0.0" type="number" step="0.1"/></td>
+            <td><input class="cell-input" id="nm_days"   placeholder="3"   type="number"/></td>
+            <td><input class="cell-input" id="nm_sl"     placeholder="0"   type="number"/></td>
+            <td><button class="action-btn add-btn" onclick="addMedicine()">➕ Add</button></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- Edit modal -->
+  <div class="pin-modal" id="editModal" style="display:none;">
+    <div class="pin-card" style="width:340px;text-align:left;">
+      <div style="font-weight:700;font-size:1.1rem;margin-bottom:16px;" id="editTitle">Edit Record</div>
+      <div id="editFields"></div>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn-cancel" style="flex:1" onclick="closeEdit()">Cancel</button>
+        <button onclick="saveEdit()" style="flex:1;background:var(--green);color:#fff;border-radius:12px;padding:12px;font-weight:700;">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.tab-bar {
+  display: flex; border-bottom: 1.5px solid var(--border);
+  padding: 0 16px; gap: 4px; background: var(--bg2);
+}
+.tab-btn {
+  padding: 10px 14px; font-size: .85rem; font-weight: 600; color: var(--text3);
+  border-bottom: 2.5px solid transparent; margin-bottom: -1.5px;
+  transition: color .15s, border-color .15s;
+}
+.tab-btn.active { color: var(--green); border-color: var(--green); }
+
+.toolbar { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.search-input {
+  width: 100%; padding: 9px 14px; border-radius: 10px;
+  background: var(--bg3); border: 1.5px solid var(--border);
+  color: var(--text); font: inherit; outline: none;
+}
+.search-input:focus { border-color: var(--green); }
+.filter-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.filter-row select {
+  flex: 1; min-width: 110px; padding: 7px 10px;
+  background: var(--bg3); border: 1.5px solid var(--border);
+  border-radius: 8px; color: var(--text); font: inherit; outline: none;
+}
+.xlsx-btn {
+  background: #1a472a; border: 1px solid #2d6a3f;
+  color: #81c784; border-radius: 8px; padding: 7px 14px;
+  font-size: .82rem; font-weight: 700; white-space: nowrap;
+}
+.xlsx-btn:active { opacity: .7; }
+
+.table-wrap { overflow-x: auto; padding: 0 8px 80px; }
+table { width: 100%; border-collapse: collapse; font-size: .8rem; min-width: 600px; }
+th {
+  background: var(--bg3); color: var(--text3); font-size: .72rem;
+  text-transform: uppercase; letter-spacing: .5px;
+  padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--green); }
+td {
+  padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.05);
+  color: var(--text); vertical-align: middle;
+}
+tr:hover td { background: rgba(255,255,255,.03); }
+
+.action-btn {
+  padding: 4px 10px; border-radius: 6px; font-size: .75rem; font-weight: 600;
+  border: 1px solid; cursor: pointer; margin: 2px;
+}
+.edit-btn { background: rgba(66,165,245,.15); border-color: rgba(66,165,245,.4); color: var(--blue); }
+.del-btn  { background: rgba(239,83,80,.15);  border-color: rgba(239,83,80,.4);  color: var(--red); }
+.add-btn  { background: rgba(76,175,80,.15);  border-color: rgba(76,175,80,.4);  color: var(--green); }
+
+.status-done    { color: var(--green);  font-size:.75rem; }
+.status-skip    { color: var(--orange); font-size:.75rem; }
+.status-pending { color: var(--text3);  font-size:.75rem; }
+
+.cell-input {
+  width: 100%; padding: 6px 8px; border-radius: 6px;
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text); font: inherit; font-size: .8rem; outline: none;
+}
+.cell-input:focus { border-color: var(--green); }
+
+.edit-field { margin-bottom: 12px; }
+.edit-field label { display: block; font-size: .75rem; color: var(--text3); margin-bottom: 4px; text-transform: uppercase; }
+.edit-field input, .edit-field select {
+  width: 100%; padding: 9px 12px; border-radius: 8px;
+  background: var(--bg3); border: 1.5px solid var(--border);
+  color: var(--text); font: inherit; outline: none;
+}
+.edit-field input:focus { border-color: var(--green); }
+</style>
+<script>
+// ── DATA ──────────────────────────────────────────────────────────
+let injData = [], obsData = [], medData = [];
+let sortState = { inj: {col:'date', dir:-1}, obs: {col:'date', dir:-1} };
+let editTarget = null; // {type, id}
+let currentUser;
+
+// ── TABS ──────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(t => t.style.display='none');
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).style.display='block';
+  event.currentTarget.classList.add('active');
+}
+
+// ── WEEK HELPERS ──────────────────────────────────────────────────
+function getWeekNum(dateStr) {
+  const d = new Date(dateStr);
+  const jan1 = new Date(d.getFullYear(), 0, 1);
+  return Math.ceil(((d - jan1) / 86400000 + jan1.getDay() + 1) / 7);
+}
+
+function populateWeeks(data, selectId) {
+  const weeks = [...new Set(data.map(r => getWeekNum(r.date)))].sort((a,b)=>a-b);
+  const sel = document.getElementById(selectId);
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All weeks</option>';
+  weeks.forEach(w => {
+    const o = document.createElement('option');
+    o.value = w; o.textContent = `Week ${w}`;
+    if (String(w) === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+// ── SORT ──────────────────────────────────────────────────────────
+function sortTable(type, col) {
+  const s = sortState[type];
+  if (s.col === col) s.dir *= -1;
+  else { s.col = col; s.dir = 1; }
+  document.querySelectorAll(`[id^="${type}-"][id$="-icon"]`).forEach(el => el.textContent = '↕');
+  const iconEl = document.getElementById(`${type}-${col}-icon`);
+  if (iconEl) iconEl.textContent = s.dir === 1 ? '↑' : '↓';
+  type === 'inj' ? renderInjections() : renderObservations();
+}
+
+function applySortFilter(data, type, searchVal, weekVal, extra) {
+  let d = [...data];
+
+  // search
+  if (searchVal) {
+    const q = searchVal.toLowerCase();
+    d = d.filter(r => Object.values(r).some(v => String(v).toLowerCase().includes(q)));
+  }
+  // week
+  if (weekVal) d = d.filter(r => getWeekNum(r.date) == weekVal);
+  // extra filter
+  if (extra) d = extra(d);
+
+  // sort
+  const s = sortState[type];
+  d.sort((a,b) => {
+    let av = a[s.col], bv = b[s.col];
+    if (typeof av === 'string') return av.localeCompare(bv) * s.dir;
+    return ((av||0) - (bv||0)) * s.dir;
+  });
+  return d;
+}
+
+// ── INJECTIONS ────────────────────────────────────────────────────
+function renderInjections() {
+  const search  = document.getElementById('injSearch').value;
+  const week    = document.getElementById('injWeek').value;
+  const status  = document.getElementById('injStatus').value;
+
+  const filtered = applySortFilter(injData, 'inj', search, week, d => {
+    if (!status) return d;
+    if (status === 'done')    return d.filter(r => r.done);
+    if (status === 'skipped') return d.filter(r => r.skipped);
+    if (status === 'pending') return d.filter(r => !r.done && !r.skipped);
+    return d;
+  });
+
+  const tbody = document.getElementById('injBody');
+  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text3);padding:20px;">No records</td></tr>'; return; }
+
+  tbody.innerHTML = filtered.map(r => `
+    <tr>
+      <td>${r.date}</td>
+      <td><b>${r.sow_num}</b></td>
+      <td>${r.box_num}</td>
+      <td>${r.medicine_name}</td>
+      <td>${r.weight}</td>
+      <td>${r.dose_ml}</td>
+      <td>${r.day_number}/${r.plan_days}</td>
+      <td>${r.done ? '<span class="status-done">✅ Done</span>' : r.skipped ? '<span class="status-skip">⏭ Skip</span>' : '<span class="status-pending">⏳</span>'}</td>
+      <td>${r.done_by_name || r.user_name}</td>
+      <td>
+        <button class="action-btn edit-btn" onclick="openEditInj(${r.id})">✏️</button>
+        <button class="action-btn del-btn"  onclick="deleteInj(${r.id})">🗑</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function deleteInj(id) {
+  if (!confirm('Delete this injection record?')) return;
+  await apiFetch(`/api/injections/${id}`, {method:'DELETE'});
+  injData = injData.filter(r => r.id !== id);
+  renderInjections();
+  showToast('🗑 Deleted');
+}
+
+function openEditInj(id) {
+  const r = injData.find(x => x.id === id);
+  if (!r) return;
+  editTarget = {type:'inj', id};
+  document.getElementById('editTitle').textContent = `✏️ Edit Injection — Sow #${r.sow_num}`;
+  document.getElementById('editFields').innerHTML = `
+    <div class="edit-field"><label>Sow Number</label><input id="ef_sow" type="number" value="${r.sow_num}"/></div>
+    <div class="edit-field"><label>Box</label><input id="ef_box" type="number" value="${r.box_num}"/></div>
+    <div class="edit-field"><label>Date</label><input id="ef_date" type="date" value="${r.date}"/></div>
+    <div class="edit-field"><label>Medicine</label><input id="ef_med" value="${r.medicine_name}"/></div>
+    <div class="edit-field"><label>Weight (kg)</label><input id="ef_weight" type="number" value="${r.weight}"/></div>
+    <div class="edit-field"><label>Dose (ml)</label><input id="ef_dose" type="number" step="0.1" value="${r.dose_ml}"/></div>
+    <div class="edit-field"><label>Day / Total days</label>
+      <div style="display:flex;gap:8px;">
+        <input id="ef_daynum" type="number" value="${r.day_number}" style="width:50%"/>
+        <input id="ef_plandays" type="number" value="${r.plan_days}" style="width:50%"/>
+      </div>
+    </div>
+  `;
+  document.getElementById('editModal').style.display = 'flex';
+}
+
+// ── OBSERVATIONS ──────────────────────────────────────────────────
+function renderObservations() {
+  const search = document.getElementById('obsSearch').value;
+  const week   = document.getElementById('obsWeek').value;
+  const cond   = document.getElementById('obsCondition').value;
+
+  const filtered = applySortFilter(obsData, 'obs', search, week, d =>
+    cond ? d.filter(r => r.condition === cond) : d
+  );
+
+  const condIcon = {'Good':'😊','Fair':'😐','Poor':'😟','Critical':'🚨'};
+  const tbody = document.getElementById('obsBody');
+  if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:20px;">No records</td></tr>'; return; }
+
+  tbody.innerHTML = filtered.map(r => `
+    <tr>
+      <td>${r.date}</td>
+      <td><b>${r.sow_num}</b></td>
+      <td>${r.box_num}</td>
+      <td>${condIcon[r.condition]||''} ${r.condition}${r.auto ? ' <small style="color:var(--text3)">(auto)</small>' : ''}</td>
+      <td style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.comment||'—'}</td>
+      <td>${r.user_name}</td>
+      <td>
+        <button class="action-btn edit-btn" onclick="openEditObs(${r.id})">✏️</button>
+        <button class="action-btn del-btn"  onclick="deleteObs(${r.id})">🗑</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function deleteObs(id) {
+  if (!confirm('Delete this observation?')) return;
+  await apiFetch(`/api/observations/${id}`, {method:'DELETE'});
+  obsData = obsData.filter(r => r.id !== id);
+  renderObservations();
+  showToast('🗑 Deleted');
+}
+
+function openEditObs(id) {
+  const r = obsData.find(x => x.id === id);
+  if (!r) return;
+  editTarget = {type:'obs', id};
+  document.getElementById('editTitle').textContent = `✏️ Edit Observation — Sow #${r.sow_num}`;
+  document.getElementById('editFields').innerHTML = `
+    <div class="edit-field"><label>Sow Number</label><input id="ef_sow" type="number" value="${r.sow_num}"/></div>
+    <div class="edit-field"><label>Box</label><input id="ef_box" type="number" value="${r.box_num}"/></div>
+    <div class="edit-field"><label>Date</label><input id="ef_date" type="date" value="${r.date}"/></div>
+    <div class="edit-field"><label>Condition</label>
+      <select id="ef_cond">
+        <option value="Good"     ${r.condition==='Good'    ?'selected':''}>😊 Good</option>
+        <option value="Fair"     ${r.condition==='Fair'    ?'selected':''}>😐 Fair</option>
+        <option value="Poor"     ${r.condition==='Poor'    ?'selected':''}>😟 Poor</option>
+        <option value="Critical" ${r.condition==='Critical'?'selected':''}>🚨 Critical</option>
+      </select>
+    </div>
+    <div class="edit-field"><label>Comment</label><input id="ef_comment" value="${(r.comment||'').replace(/"/g,'&quot;')}"/></div>
+  `;
+  document.getElementById('editModal').style.display = 'flex';
+}
+
+// ── MEDICINES ─────────────────────────────────────────────────────
+function renderMedicines() {
+  const q = document.getElementById('medSearch').value.toLowerCase();
+  const data = medData.filter(m => !q ||
+    m.name.toLowerCase().includes(q) || (m.diagnose||'').toLowerCase().includes(q));
+
+  const tbody = document.getElementById('medBody');
+  tbody.innerHTML = data.map(m => `
+    <tr id="mrow-${m.id}">
+      <td><input class="cell-input" id="mn_${m.id}" value="${m.name}"/></td>
+      <td><input class="cell-input" id="md_${m.id}" value="${m.diagnose||''}"/></td>
+      <td><input class="cell-input" id="mk_${m.id}" type="number" step="0.1" value="${m.dose_ml_kg}"/></td>
+      <td><input class="cell-input" id="mt_${m.id}" type="number" value="${m.treatment_period}"/></td>
+      <td><input class="cell-input" id="ms_${m.id}" type="number" value="${m.days_to_sl}"/></td>
+      <td>
+        <button class="action-btn edit-btn" onclick="saveMedicine(${m.id})">💾</button>
+        <button class="action-btn del-btn"  onclick="deleteMedicine(${m.id})">🗑</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function saveMedicine(id) {
+  const payload = {
+    name:             document.getElementById(`mn_${id}`).value,
+    diagnose:         document.getElementById(`md_${id}`).value,
+    dose_ml_kg:       parseFloat(document.getElementById(`mk_${id}`).value),
+    treatment_period: document.getElementById(`mt_${id}`).value,
+    days_to_sl:       parseInt(document.getElementById(`ms_${id}`).value),
+  };
+  await apiFetch(`/api/medicines/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+  const m = medData.find(x => x.id === id);
+  if (m) Object.assign(m, payload);
+  showToast('✅ Saved');
+}
+
+async function deleteMedicine(id) {
+  if (!confirm('Delete this medicine?')) return;
+  await apiFetch(`/api/medicines/${id}`, {method:'DELETE'});
+  medData = medData.filter(m => m.id !== id);
+  renderMedicines();
+  showToast('🗑 Deleted');
+}
+
+async function addMedicine() {
+  const name = document.getElementById('nm_name').value.trim();
+  if (!name) { showToast('⚠️ Enter medicine name'); return; }
+  const payload = {
+    name, diagnose: document.getElementById('nm_diag').value,
+    dose_ml_kg: parseFloat(document.getElementById('nm_dose').value)||0,
+    treatment_period: document.getElementById('nm_days').value||'1',
+    days_to_sl: parseInt(document.getElementById('nm_sl').value)||0,
+  };
+  const res = await apiFetch('/api/medicines', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+  payload.id = res.id;
+  medData.push(payload);
+  renderMedicines();
+  ['nm_name','nm_diag','nm_dose','nm_days','nm_sl'].forEach(id => document.getElementById(id).value='');
+  showToast('✅ Medicine added');
+}
+
+// ── EDIT MODAL SAVE ───────────────────────────────────────────────
+async function saveEdit() {
+  if (!editTarget) return;
+  let payload = {};
+  if (editTarget.type === 'inj') {
+    payload = {
+      sow_num:    document.getElementById('ef_sow').value,
+      box_num:    document.getElementById('ef_box').value,
+      date:       document.getElementById('ef_date').value,
+      medicine_name: document.getElementById('ef_med').value,
+      weight:     parseFloat(document.getElementById('ef_weight').value),
+      dose_ml:    parseFloat(document.getElementById('ef_dose').value),
+      day_number: parseInt(document.getElementById('ef_daynum').value),
+      plan_days:  parseInt(document.getElementById('ef_plandays').value),
+    };
+    await apiFetch(`/api/injections/${editTarget.id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    const r = injData.find(x => x.id === editTarget.id);
+    if (r) Object.assign(r, payload);
+    renderInjections();
+  } else {
+    payload = {
+      sow_num:   document.getElementById('ef_sow').value,
+      box_num:   document.getElementById('ef_box').value,
+      date:      document.getElementById('ef_date').value,
+      condition: document.getElementById('ef_cond').value,
+      comment:   document.getElementById('ef_comment').value,
+    };
+    await apiFetch(`/api/observations/${editTarget.id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    const r = obsData.find(x => x.id === editTarget.id);
+    if (r) Object.assign(r, payload);
+    renderObservations();
+  }
+  closeEdit();
+  showToast('✅ Saved');
+}
+
+function closeEdit() {
+  document.getElementById('editModal').style.display = 'none';
+  editTarget = null;
+}
+
+// ── XLSX EXPORT ───────────────────────────────────────────────────
+function exportXlsx(type) {
+  const data = type === 'injections' ? injData : obsData;
+  let csv = '';
+  if (type === 'injections') {
+    csv = 'Date,Sow,Box,Medicine,Weight(kg),Dose(ml),Day,Total Days,Done,Skipped,Done By,Planned By\n';
+    csv += data.map(r =>
+      `${r.date},${r.sow_num},${r.box_num},"${r.medicine_name}",${r.weight},${r.dose_ml},${r.day_number},${r.plan_days},${r.done},${r.skipped},"${r.done_by_name||''}","${r.user_name}"`
+    ).join('\n');
+  } else {
+    csv = 'Date,Sow,Box,Condition,Comment,User,Auto\n';
+    csv += data.map(r =>
+      `${r.date},${r.sow_num},${r.box_num},${r.condition},"${(r.comment||'').replace(/"/g,'""')}","${r.user_name}",${r.auto}`
+    ).join('\n');
+  }
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${type}_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+  showToast('⬇ File downloaded (.csv / open in Excel)');
+}
+
+// ── INIT ──────────────────────────────────────────────────────────
+async function init() {
+  currentUser = requireAuth();
+  const [inj, obs, med] = await Promise.all([
+    apiFetch('/api/injections/all'),
+    apiFetch('/api/observations'),
+    apiFetch('/api/medicines'),
+  ]);
+  injData = inj; obsData = obs; medData = med;
+  populateWeeks(injData, 'injWeek');
+  populateWeeks(obsData, 'obsWeek');
+  renderInjections();
+  renderObservations();
+  renderMedicines();
+}
+
+init();
+</script>
+{% endblock %}

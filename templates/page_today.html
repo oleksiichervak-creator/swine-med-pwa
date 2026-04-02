@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page">
+  <div class="page-header">
+    <a href="/menu" class="back-btn">←</a>
+    <span class="page-title">📅 Today's Injections</span>
+  </div>
+
+  <div style="padding:12px 20px 0; display:flex; gap:8px; flex-wrap:wrap;">
+    <button class="filter-btn active" data-filter="all"     onclick="setFilter('all')">All</button>
+    <button class="filter-btn"        data-filter="todo"    onclick="setFilter('todo')">⏳ Pending</button>
+    <button class="filter-btn"        data-filter="done"    onclick="setFilter('done')">✅ Done</button>
+    <button class="filter-btn"        data-filter="skipped" onclick="setFilter('skipped')">⏭ Skipped</button>
+  </div>
+
+  <div class="list-body" id="listBody">
+    <div class="empty-state"><div class="empty-icon">⏳</div>Loading...</div>
+  </div>
+</div>
+
+<!-- Skip confirm modal -->
+<div class="pin-modal" id="skipModal" style="display:none;">
+  <div class="pin-card" style="max-width:300px;">
+    <div style="font-size:2rem;margin-bottom:8px;">⏭</div>
+    <div style="font-weight:700;font-size:1.1rem;margin-bottom:8px;">Skip Injection?</div>
+    <div style="color:var(--text3);font-size:.9rem;margin-bottom:20px;">
+      Sow <b id="skipSowNum" style="color:var(--orange)"></b> — record stays as <b>not done</b>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn-cancel" style="flex:1" onclick="closeSkip()">Cancel</button>
+      <button onclick="confirmSkip()" style="flex:1;background:var(--orange);color:#fff;border-radius:12px;padding:12px;font-weight:700;">Skip</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.filter-btn {
+  padding: 6px 14px; border-radius: 20px; font-size: .82rem; font-weight: 600;
+  border: 1.5px solid var(--border); background: var(--surface); color: var(--text3);
+  transition: all .15s;
+}
+.filter-btn.active { background: var(--green); border-color: var(--green); color: #fff; }
+.skip-btn {
+  background: rgba(255,167,38,.15); border: 1px solid rgba(255,167,38,.4);
+  color: var(--orange); border-radius: 8px; padding: 6px 14px;
+  font-size: .8rem; font-weight: 600; margin-top: 8px; margin-left: 8px;
+}
+.skipped-badge { color: var(--orange); font-size:.85rem; margin-top:8px; }
+</style>
+<script>
+let allData = [];
+let currentFilter = 'all';
+let skipTargetId = null;
+let currentUser = null;
+
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+  renderList();
+}
+
+function renderList() {
+  const body = document.getElementById('listBody');
+  let data = allData;
+  if (currentFilter === 'todo')    data = allData.filter(x => !x.done && !x.skipped);
+  if (currentFilter === 'done')    data = allData.filter(x =>  x.done);
+  if (currentFilter === 'skipped') data = allData.filter(x =>  x.skipped);
+
+  if (!data.length) {
+    body.innerHTML = `<div class="empty-state"><div class="empty-icon">🎉</div>${
+      currentFilter === 'todo' ? 'All injections done!' : 'No records'}</div>`;
+    return;
+  }
+
+  body.innerHTML = data.map(r => `
+    <div class="record-card ${r.done ? 'done-card' : ''}" id="card-${r.id}">
+      <div class="record-top">
+        <span class="record-sow">🐷 #${r.sow_num}${r.box_num ? ` &nbsp;📦 ${r.box_num}` : ''}</span>
+        <span style="font-size:.75rem;color:var(--text3);">Day ${r.day_number}/${r.plan_days}</span>
+      </div>
+      <div class="record-med">💊 ${r.medicine_name}</div>
+      <div class="record-details">⚖️ ${r.weight} kg &nbsp;·&nbsp; 💉 ${r.dose_ml} ml</div>
+      <div class="record-user">📝 Planned by: ${r.user_name}</div>
+      ${r.done
+        ? `<div style="color:var(--green);font-size:.85rem;margin-top:6px;">✅ Done${r.done_by_name ? ' by <b>'+r.done_by_name+'</b>' : ''}</div>`
+        : r.skipped
+          ? `<div class="skipped-badge">⏭ Skipped</div>`
+          : `<div style="display:flex;gap:0;">
+               <button class="done-btn" onclick="markDone(${r.id})">✅ Mark done</button>
+               <button class="skip-btn" onclick="openSkip(${r.id}, '${r.sow_num}')">⏭ Skip</button>
+             </div>`
+      }
+    </div>
+  `).join('');
+}
+
+async function markDone(id) {
+  try {
+    await apiFetch(`/api/injections/${id}/done`, {
+      method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ done_by_id: currentUser.id })
+    });
+    const item = allData.find(x => x.id === id);
+    if (item) { item.done = true; item.done_by_name = currentUser.name; }
+    renderList();
+    showToast('✅ Marked as done!');
+  } catch(e) { showToast('❌ Error: ' + e.message); }
+}
+
+function openSkip(id, sow) {
+  skipTargetId = id;
+  document.getElementById('skipSowNum').textContent = sow;
+  document.getElementById('skipModal').style.display = 'flex';
+}
+function closeSkip() {
+  document.getElementById('skipModal').style.display = 'none';
+  skipTargetId = null;
+}
+
+async function confirmSkip() {
+  if (!skipTargetId) return;
+  try {
+    await apiFetch(`/api/injections/${skipTargetId}/skip`, { method:'PATCH' });
+    const item = allData.find(x => x.id === skipTargetId);
+    if (item) item.skipped = true;
+    closeSkip();
+    renderList();
+    showToast('⏭ Injection skipped');
+  } catch(e) { showToast('❌ Error: ' + e.message); }
+}
+
+async function load() {
+  currentUser = requireAuth();
+  try {
+    allData = await apiFetch('/api/injections/today');
+    renderList();
+  } catch(e) {
+    document.getElementById('listBody').innerHTML =
+      '<div class="empty-state"><div class="empty-icon">📡</div>No connection</div>';
+  }
+}
+
+load();
+</script>
+{% endblock %}
