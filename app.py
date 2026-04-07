@@ -422,3 +422,21 @@ if __name__ == '__main__':
         db.create_all()
         seed_data()
     app.run(debug=True, port=5000)
+
+@app.route('/api/observations/<int:oid>', methods=['PUT'])
+def update_observation_log(oid):
+    log = ObservationLog.query.get_or_404(oid)
+    d = request.json
+    for field in ['sow_num','box_num','comment','condition']:
+        if field in d: setattr(log, field, d[field])
+    if 'date' in d:
+        log.date = datetime.strptime(d['date'], '%Y-%m-%d').date()
+    db.session.commit()
+    return jsonify({'ok': True})
+
+@app.route('/api/observations/<int:oid>', methods=['DELETE'])
+def delete_observation_log(oid):
+    log = ObservationLog.query.get_or_404(oid)
+    db.session.delete(log)
+    db.session.commit()
+    return jsonify({'ok': True})
